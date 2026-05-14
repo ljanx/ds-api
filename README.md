@@ -38,6 +38,8 @@
 
 1. 支持 Anthropic x-api-key 认证（Cherry Studio 兼容）
 
+   **文件**: `src/server.rs`
+
    原版仅支持 `Authorization: Bearer` 头，Cherry Studio 使用 Anthropic 协议时发送 `x-api-key` 头导致 401 错误。
 
    修改后 `extract_bearer_token` 函数优先检查 `Authorization: Bearer`，回退到 `x-api-key`。
