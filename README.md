@@ -1,8 +1,11 @@
 <p align="center">
   <img src="https://raw.githubusercontent.com/NIyueeE/ds-free-api/main/assets/logo.svg" width="81" height="66">
 </p>
+<h1 align="center">DS-API</h1>
 
-<h1 align="center">DS-Free-API</h1>
+<h2 align="center">基于 NIyueeE/ds-free-api v0.2.7-pre1 修改</h2>
+
+
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/NIyueeE/ds-free-api.svg"></a>
@@ -31,12 +34,135 @@
 - **Rust 实现**：单可执行文件 + 单 TOML 配置，跨平台原生高性能（Web 面板编译时嵌入，开箱即用）
 - **多账号池**：空闲最久优先轮转（DashMap 无锁读），支持水平扩展并发
 
+## 修改内容
+
+1. 支持 Anthropic x-api-key 认证（Cherry Studio 兼容）
+
+   原版仅支持 `Authorization: Bearer` 头，Cherry Studio 使用 Anthropic 协议时发送 `x-api-key` 头导致 401 错误。
+
+   修改后 `extract_bearer_token` 函数优先检查 `Authorization: Bearer`，回退到 `x-api-key`。
+
+2. CORS 允许 x-api-key 头
+
+   **文件**: `src/server.rs`
+
+   浏览器客户端跨域请求时 `x-api-key` 头被拦截，已添加到 CORS 允许列表。
+
+3. 跳过 TLS 证书验证（校园网兼容）
+
+   **文件**: `src/ds_core/client.rs`
+
+   校园网/企业内网存在 HTTPS 拦截，BoringSSL 不信任内网 CA 证书导致连接失败。添加 `.cert_verification(false).verify_hostname(false)` 跳过验证。
+
+4. Cherry Studio 接入（claude 应该也是类似）
+
+   - **Anthropic 模式**: 接口地址 `http://127.0.0.1:22217/anthropic`，API Key 填 config.toml 中的 key
+   - **OpenAI 模式**: 接口地址 `http://127.0.0.1:22217`，API Key 同上
+
+5. windows平台编译软件
+
+   ​	**Rust + Visual Studio Build Tools + CMake + NASM + LLVM**
+
+6. config配置文件参考
+
+```toml
+[server]
+host = "127.0.0.1"
+port = 22217
+
+# CORS 允许的 Origin 列表（默认 ["http://localhost:22217"]）
+# 设为 ["*"] 允许所有 Origin（不推荐生产使用）
+# cors_origins = ["http://localhost:22217"]
+
+# API Key 和管理密码通过 Web 管理面板配置（http://127.0.0.1:22217/admin）
+# 首次访问时将引导设置管理密码，之后可在面板中创建/管理 API Key
+# Admin 配置（由管理面板自动管理，部署时无需手动填写）
+# [admin]
+# password_hash = ""
+# jwt_secret = ""
+# jwt_issued_at = 0
+
+# API Key 列表（由管理面板自动管理，部署时无需手动填写）
+# [[api_keys]]
+# key = "sk-xxx"
+# description = "My API Key"
+
+# 邮箱登录示例
+[[accounts]]
+email = "user1@example.com"
+mobile = ""
+area_code = ""
+password = "pass1"
+
+# 中国手机号登录示例
+[[accounts]]
+email = ""
+mobile = "13800138000"
+area_code = "+86"
+password = "pass2"
+
+# 国际手机号登录示例
+[[accounts]]
+email = ""
+mobile = "1234567890"
+area_code = "+1"
+password = "pass3"
+
+[deepseek]
+# 工具调用标签配置
+# 内置模糊匹配：全角 `｜`(U+FF5C) 与 `▁`(U+2581) 分别等价于 ASCII `|` 和 `_`，
+# 自动覆盖大多数字符级幻觉变体。
+# extra 用于格式完全不同的回退标签（如 <tool_call>）：
+# tool_call.extra_starts = ["<|tool_call_begin|>", "<tool_calls>", "<tool_call>"]
+# tool_call.extra_ends = ["<|tool_call_end|>", "</tool_calls>", "</tool_call>"]
+
+# 已验证通过的 User-Agent（Android 客户端模拟）
+# user_agent = "DeepSeek/2.0.4 Android/35"
+
+# API 基础地址（默认）
+# api_base = "https://chat.deepseek.com/api/v0"
+
+# WASM 文件完整 URL（PoW 计算所需，版本号会变动，建议手动更新）
+# wasm_url = "https://fe-static.deepseek.com/chat/static/sha3_wasm_bg.7b9ca65ddd.wasm"
+
+# X-Client-Version 请求头（用于 expert 模型等功能）
+# client_version = "2.0.4"
+
+# X-Client-Platform 请求头
+# client_platform = "android"
+
+# X-Client-Locale 请求头
+# client_locale = "zh_CN"
+
+# 支持的模型类型列表，默认值为 ["default", "expert"]
+# 每种类型会自动映射为 OpenAI 的 model_id：deepseek-<type>
+# model_types = ["default", "expert"]
+# max_input_tokens = [1048576, 1048576]
+# max_output_tokens = [384000, 384000]
+
+# 每种模型类型的输入字符上限，用来判断你的输入是否超长
+# default 模型最多 1048576 字符，expert 模型最多 1048576 字符
+# 这个参数必须加，数量必须和 model_types 一致
+input_character_limits = [1048576,1048576]
+
+# 模型别名（可选，按 index 对齐 model_types，默认无别名）
+# 如 model_types = ["default", "expert"], model_aliases = ["", "deepseek-v4-pro"]
+# 则仅 deepseek-v4-pro → expert（index 1），空字符串被跳过
+# model_aliases = []
+
+# 代理配置（可选，绕过 CloudFront WAF 地区限制）
+# 使用非美国地区的代理出口节点可避免 WAF Challenge
+# [proxy]
+# url = "http://127.0.0.1:7890"
+# url = "socks5://127.0.0.1:7891"
+```
+
 ## 快速开始
 
 ### 二进制使用
 
-1. 从 [releases](https://github.com/NIyueeE/ds-free-api/releases) 下载对应平台压缩包并解压
-2. 复制 `config.example.toml` 为 `config.toml` 并填入账号 (可选, 也可启动后在管理面板中配置)
+1. 从 [releases](https://github.com/ljanx/ds-api/releases/) 下载对应平台压缩包并解压
+2. 复制 `config.example.toml` 为 `config.toml` 并填入账号 (添加任意一个deepseek账号，如email = "[admin@gmail.com](mailto:admin@gmail.com)" password = "123", 启动后在管理面板中配置真正账号)
 3. 运行 `./ds-free-api`
 4. 访问 `http://127.0.0.1:22217/admin` 设置管理密码，之后可在面板中创建 API Key 和管理账号
 
